@@ -27,11 +27,11 @@ Full-stack e-commerce product catalogue, shopping cart, order management, and ro
    ```sql
    CREATE DATABASE shopnest;
    ```
-2. Run the 2 SQL scripts in order against the `shopnest` database (from the project root folder):
+2. Run the 2 SQL scripts in order against the `shopnest` database (replace `<folderpath>` with your cloned repo path):
    ```powershell
    $env:PGPASSWORD="changeme"
-   psql -h localhost -p 5433 -U postgres -d shopnest -f database/01_tables.sql
-   psql -h localhost -p 5433 -U postgres -d shopnest -f database/02_seed.sql
+   psql -h localhost -p 5433 -U postgres -d shopnest -f "<folderpath>\database\01_tables.sql"
+   psql -h localhost -p 5433 -U postgres -d shopnest -f "<folderpath>\database\02_seed.sql"
    ```
    *(Brands, categories, and products start empty — log in as Admin at `/admin/login` and add them through the UI.)*
 
