@@ -7,3 +7,5 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 !backend/uploads/samples/
 *.log
+API_AND_QUERIES.md
+DATABASE_TABLES.md
