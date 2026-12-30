@@ -124,4 +124,4 @@ frontend/src/
   layouts/ routes/     Navigation bars, route guards, role menu
 ```
 
-For database schema details and API reference, see [DATABASE_TABLES.md](DATABASE_TABLES.md) and [API_AND_QUERIES.md](API_AND_QUERIES.md).
+<!-- For database schema details and API reference, see [DATABASE_TABLES.md](DATABASE_TABLES.md) and [API_AND_QUERIES.md](API_AND_QUERIES.md). -->
