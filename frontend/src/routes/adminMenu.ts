@@ -4,7 +4,6 @@ export const adminMenu = [
   { path: 'products', label: 'Products', permission: 'products:view' },
   { path: 'brands', label: 'Brands', permission: 'brands:view' },
   { path: 'categories', label: 'Categories', permission: 'categories:view' },
-  { path: 'masterdata', label: 'Master data', permission: 'masterdata:view' },
   { path: 'users', label: 'Users', permission: 'users:view' },
   { path: 'roles', label: 'Roles', permission: 'roles:view' },
 ];

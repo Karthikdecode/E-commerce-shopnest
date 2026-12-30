@@ -6,7 +6,6 @@ import { useAuth } from '../context/AuthContext';
 import AdminLayout from '../layouts/AdminLayout';
 import StoreLayout from '../layouts/StoreLayout';
 import Orders from '../pages/admin/Orders';
-import Masterdata from '../pages/admin/Masterdata';
 import ProductForm from '../pages/admin/ProductForm';
 import Products from '../pages/admin/Products';
 import Roles from '../pages/admin/Roles';
@@ -57,7 +56,6 @@ export default function AppRoutes() {
         <Route path="products/:id/edit" element={guard('products:edit', <ProductForm key="edit" />)} />
         <Route path="brands" element={guard('brands:view', <LookupManager key="brands" title="Brands" module="brands" api={brandsApi} />)} />
         <Route path="categories" element={guard('categories:view', <LookupManager key="categories" title="Categories" module="categories" api={categoriesApi} withParent />)} />
-        <Route path="masterdata" element={guard('masterdata:view', <Masterdata />)} />
         <Route path="users" element={guard('users:view', <Users />)} />
         <Route path="roles" element={guard('roles:view', <Roles />)} />
       </Route>
