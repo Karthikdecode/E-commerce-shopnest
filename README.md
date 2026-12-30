@@ -2,7 +2,7 @@
 
 Full-stack e-commerce product catalogue, shopping cart, order management, and role-based admin dashboard.
 
-**Tech Stack:** React + TypeScript + Material UI (Frontend) · Node.js + Express + TypeScript (Backend) · PostgreSQL (plain SQL via `pg`, no ORM)
+**Tech Stack:** React + TypeScript + Material UI (Frontend) · Node.js + Express + TypeScript (Backend) · PostgreSQL
 
 ---
 
