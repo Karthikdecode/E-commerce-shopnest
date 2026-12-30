@@ -38,16 +38,11 @@ categories ──< categories (parent_id: Electronics → Mobiles)
    ```sql
    CREATE DATABASE shopnest;
    ```
-2. Open the `shopnest` database and run these SQL files in order:
-   1. [database/01_tables.sql](database/01_tables.sql) — creates the `shopnest` schema and main tables
-   2. [database/02_seed.sql](database/02_seed.sql) — adds default roles, permissions, masterdata, and 2 admin logins
-   3. [database/03_electronics_data.sql](database/03_electronics_data.sql) — *(optional)* adds sample brands, categories, and 8 electronics products
-   4. [database/06_orders.sql](database/06_orders.sql) — adds `orders`, `notifications`, product `version`, and user address columns
-   5. [database/07_order_history.sql](database/07_order_history.sql) — adds `history` timeline column to `orders`
-   6. [database/08_product_tabs.sql](database/08_product_tabs.sql) — adds `specifications`, `delivery_info`, `return_policy`, and `reviews` to `products`
-   7. [database/10_order_address_from_users.sql](database/10_order_address_from_users.sql) — keeps customer `mobile`, `address`, `pincode` only in `users`
+2. Open the `shopnest` database and run these 2 SQL files in order:
+   1. [database/01_tables.sql](database/01_tables.sql) — creates the `shopnest` schema and all 10 tables
+   2. [database/02_seed.sql](database/02_seed.sql) — adds required `masterdata`, `roles`, `permissions`, `role_permissions`, and 2 admin logins
 
-*(Files `04_alter_role_permissions_json.sql` and `05_add_product_images_json.sql` are only for upgrading old databases. For a brand new database, you can skip `04` and `05` because `01_tables.sql` already has those updates.)*
+*(Brands, categories, and products start empty so you can add them directly from the Admin UI.)*
 
 ---
 

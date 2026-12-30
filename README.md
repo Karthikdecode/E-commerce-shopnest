@@ -27,18 +27,13 @@ Full-stack e-commerce product catalogue, shopping cart, order management, and ro
    ```sql
    CREATE DATABASE shopnest;
    ```
-2. Run the SQL scripts in order against the `shopnest` database:
+2. Run the 2 SQL scripts in order against the `shopnest` database:
    ```powershell
    $env:PGPASSWORD="changeme"
    psql -h localhost -p 5432 -U postgres -d shopnest -f database/01_tables.sql
    psql -h localhost -p 5432 -U postgres -d shopnest -f database/02_seed.sql
-   psql -h localhost -p 5432 -U postgres -d shopnest -f database/03_electronics_data.sql
-   psql -h localhost -p 5432 -U postgres -d shopnest -f database/06_orders.sql
-   psql -h localhost -p 5432 -U postgres -d shopnest -f database/07_order_history.sql
-   psql -h localhost -p 5432 -U postgres -d shopnest -f database/08_product_tabs.sql
-   psql -h localhost -p 5432 -U postgres -d shopnest -f database/10_order_address_from_users.sql
    ```
-   *(Note: `04_alter_role_permissions_json.sql` and `05_add_product_images_json.sql` are migration scripts only for older database schemas; fresh databases already have them via `01_tables.sql`.)*
+   *(Brands, categories, and products start empty — log in as Admin at `/admin/login` and add them through the UI.)*
 
 ### 2. Backend Setup
 
