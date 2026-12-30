@@ -1,155 +1,168 @@
-# ShopNest — எல்லா APIs மற்றும் Queries
+# ShopNest — All APIs and SQL Queries
 
-Base URL: `http://localhost:5001/api`. Response எப்போதும் `{ status, message, data }` (தவறு என்றால் `fields`-உம்).
-`$1, $2` என்பது values-ஐ பாதுகாப்பாக அனுப்பும் இடம் (SQL injection தடுக்க). Table பெயர்கள் முன்னால் `shopnest.` வரும்.
+Base URL: `http://localhost:5001/api`.  
+Every API gives back `{ status, message, data }` (and `fields` if something in the form is wrong).  
+`$1, $2` are safe spots for values so nobody can break the SQL query. Every table name starts with `shopnest.`.
 
-## Login — `api/auth`
+---
 
-| API | வேலை | Query |
-|-----|------|-------|
-| POST `/auth/login` `{email, password, user_type}` | login | `SELECT id, password_hash, user_type, is_active FROM users WHERE email = $1` + bcrypt compare |
-| POST `/auth/register` `{name, email, password}` | customer account | `INSERT INTO users (...) VALUES (..., 'CUSTOMER', (SELECT id FROM roles WHERE code = 'CUSTOMER'))` |
-| GET `/auth/me` | user + permissions | users JOIN roles; permissions query கீழே |
+## 1. Login & Profile — `api/auth`
 
-Permission check (`middleware/auth.ts`):
+| API | What it does | SQL Query / Steps |
+|-----|--------------|-------------------|
+| POST `/auth/login` `{email, password, user_type}` | Sign in | `SELECT id, password_hash, user_type, is_active FROM users WHERE email = $1` + check password |
+| POST `/auth/register` `{name, email, password}` | Make a new customer account | `INSERT INTO users (...) VALUES (..., 'CUSTOMER', (SELECT id FROM roles WHERE code = 'CUSTOMER'))` |
+| GET `/auth/me` | Get my info and permissions | Join `users` and `roles`, then run the permission query below |
+| PUT `/auth/profile` `{mobile, address, pincode}` | Save my phone and address | `UPDATE users SET mobile = $1, address = $2, pincode = $3 WHERE id = $4` |
+| POST `/auth/refresh` `{refresh_token}` | Get fresh login tokens | `SELECT 1 FROM users WHERE id = $1 AND is_active = TRUE`, then make new access + refresh tokens |
+
+**How login tokens work:**
+- Login and Register give two tokens: `token` (access token) and `refresh_token`.
+- Logout just removes those tokens from the browser.
+
+**How permission check works (`middleware/auth.ts`):**
 
 ```sql
-SELECT p.code FROM users u
+SELECT rp.permissions
+FROM users u
 JOIN role_permissions rp ON rp.role_id = u.role_id
-JOIN permissions p ON p.id = rp.permission_id
-WHERE u.id = $1 AND u.is_active = TRUE
+WHERE u.id = $1 AND u.is_active = TRUE;
 ```
 
-`/public/*`, `GET /masterdata`, login, register தவிர மற்ற எல்லா API-க்கும் token + permission தேவை.
+All APIs need a login token and permission, except `/public/*`, `GET /masterdata`, login, register, and refresh.
 
-## Master data — `api/masterdata`
+---
 
-| API | Query |
-|-----|-------|
-| GET `/masterdata` | `SELECT * FROM masterdata ORDER BY domain, display_order, id` |
-| POST `/masterdata` | duplicate check, `INSERT INTO masterdata (...)` |
-| PUT `/masterdata/:id` | `UPDATE masterdata SET display_text, value, color, display_order, is_active WHERE id = $6` |
-| DELETE `/masterdata/:id` | system value / பயன்பாட்டில் உள்ளதா check, `DELETE FROM masterdata WHERE id = $1` |
+## 2. Master Data — `api/masterdata`
 
-## Roles, Users — `api/roles`, `api/users`
+| API | What it does | SQL Query / Steps |
+|-----|--------------|-------------------|
+| GET `/masterdata` | List all labels | `SELECT * FROM masterdata ORDER BY domain, display_order, id` |
+| POST `/masterdata` | Add a new label | Check if same key exists, then `INSERT INTO masterdata (...)` |
+| PUT `/masterdata/:id` | Edit a label | `UPDATE masterdata SET display_text, value, color, display_order, is_active WHERE id = $6` |
+| DELETE `/masterdata/:id` | Delete a label | Check it is not a system item or in use, then `DELETE FROM masterdata WHERE id = $1` |
 
-| API | Query |
-|-----|-------|
-| GET `/roles` | roles LEFT JOIN role_permissions, `array_agg(permission_id)` |
-| GET `/roles/permissions` | `SELECT id, code, module, action FROM permissions` |
-| PUT `/roles/:id/permissions` | transaction: `DELETE FROM role_permissions WHERE role_id = $1`, பிறகு `INSERT` |
-| GET `/users` | users JOIN roles |
-| POST `/users` | `INSERT INTO users (...) VALUES (..., 'ADMIN', $4)` |
-| PUT `/users/:id/active` | `UPDATE users SET is_active = $1 WHERE id = $2` |
+---
 
-## Brands (categories-உம் இதே மாதிரி: `/categories`, `categories` table, `category_id`)
+## 3. Roles & Users — `api/roles`, `api/users`
 
-| API | வேலை | Query |
-|-----|------|-------|
-| GET `/brands` | list | `SELECT id, name FROM brands ORDER BY name` |
-| POST `/brands` `{name}` | add | duplicate check, பிறகு `INSERT INTO brands (name) VALUES ($1) RETURNING id, name` |
-| PUT `/brands/:id` `{name}` | edit | duplicate check, பிறகு `UPDATE brands SET name = $1 WHERE id = $2 RETURNING id, name` |
-| DELETE `/brands/:id` | delete | products இருக்கா என்று check, பிறகு `DELETE FROM brands WHERE id = $1 RETURNING id` |
+| API | What it does | SQL Query / Steps |
+|-----|--------------|-------------------|
+| GET `/roles` | List roles with their permission list | `roles LEFT JOIN role_permissions` (`rp.permissions` JSON array) |
+| GET `/roles/permissions` | List all available permissions | `SELECT id, code, module, action FROM permissions ORDER BY id` |
+| PUT `/roles/:id/permissions` `{permissions}` | Save permissions for a role | `INSERT INTO role_permissions (role_id, role_name, permissions) ... ON CONFLICT (role_id) DO UPDATE` |
+| GET `/users` | List staff and users | `users JOIN roles` |
+| POST `/users` | Add a new admin user | `INSERT INTO users (...) VALUES (..., 'ADMIN', $4)` |
+| PUT `/users/:id/active` | Turn user on or off | `UPDATE users SET is_active = $1 WHERE id = $2` |
 
-Duplicate check: `SELECT 1 FROM brands WHERE LOWER(name) = LOWER($1) AND id <> $2`
-Used check: `SELECT 1 FROM products WHERE brand_id = $1 LIMIT 1`
+---
 
-## Categories — sub-category
+## 4. Brands & Categories — `api/brands`, `api/categories`
 
-`POST/PUT /categories` `{name, parent_id}` (`parent_id` இல்லை என்றால் main category). இரண்டு level மட்டும்.
+*(Categories work the same way using `/categories`, the `categories` table, and `category_id`.)*
+
+| API | What it does | SQL Query |
+|-----|--------------|-----------|
+| GET `/brands` | List all brands | `SELECT id, name FROM brands ORDER BY name` |
+| POST `/brands` `{name}` | Add a brand | Check duplicate name, then `INSERT INTO brands (name) VALUES ($1) RETURNING id, name` |
+| PUT `/brands/:id` `{name}` | Edit a brand | Check duplicate name, then `UPDATE brands SET name = $1 WHERE id = $2 RETURNING id, name` |
+| DELETE `/brands/:id` | Delete a brand | Check if products use it, then `DELETE FROM brands WHERE id = $1 RETURNING id` |
+
+- Check duplicate name: `SELECT 1 FROM brands WHERE LOWER(name) = LOWER($1) AND id <> $2`
+- Check if used by a product: `SELECT 1 FROM products WHERE brand_id = $1 LIMIT 1`
+
+**Categories with sub-categories:**
+`POST/PUT /categories` takes `{name, parent_id}` (`parent_id` is empty for a main category). Only 2 levels are allowed (Main Category → Sub-Category).
 
 ```sql
 SELECT c.id, c.name, c.parent_id, p.name AS parent_name
-FROM categories c LEFT JOIN categories p ON p.id = c.parent_id
+FROM categories c
+LEFT JOIN categories p ON p.id = c.parent_id;
 ```
 
-Delete: sub-category அல்லது product இருந்தால் தடுக்கும்.
+You cannot delete a category if it has sub-categories or products inside it.
 
-## Products (Admin) — `backend/src/api/products`
+---
 
-`JOIN` query (brand, category பெயரோடு product):
+## 5. Products (Admin) — `api/products`
+
+**Product query with brand and category names:**
 
 ```sql
-SELECT p.*, b.name AS brand_name, c.name AS category_name
+SELECT p.*,
+       CASE
+         WHEN jsonb_array_length(p.images) > 0 THEN p.images
+         ELSE jsonb_build_array(p.image_path)
+       END AS images,
+       b.name AS brand_name, c.name AS category_name
 FROM products p
 JOIN brands b ON b.id = p.brand_id
-JOIN categories c ON c.id = p.category_id
+JOIN categories c ON c.id = p.category_id;
 ```
 
-| API | வேலை | Query |
-|-----|------|-------|
-| GET `/products` | table | JOIN query + `ORDER BY p.id DESC` |
-| GET `/products/:id` | edit form | JOIN query + `WHERE p.id = $1` |
-| POST `/products` (form-data) | add | `INSERT INTO products (name, sku, brand_id, category_id, price, stock, description, image_path, status) VALUES ($1..$9) RETURNING id` |
-| PUT `/products/:id` (form-data) | edit | `UPDATE products SET name=$1, sku=$2, ..., updated_at=NOW() WHERE id=$10` |
-| DELETE `/products/:id` | delete | `DELETE FROM products WHERE id = $1 RETURNING image_path` (பிறகு image file-உம் delete) |
-| POST `/products/generate-sku` `{name, brand_id, category_id}` | SKU | கீழே |
+| API | What it does | SQL Query / Steps |
+|-----|--------------|-------------------|
+| GET `/products` | Show products table | Product query above + `ORDER BY p.id DESC` |
+| GET `/products/:id` | Load one product to edit | Product query above + `WHERE p.id = $1` |
+| POST `/products` (form-data) | Add a product | Save up to 10 images, then `INSERT INTO products (..., image_path, images, ...) RETURNING id` |
+| PUT `/products/:id` (form-data) | Edit a product | Keep chosen old images + save new ones, `UPDATE products SET ..., version = version + 1 WHERE id = $11 AND version = $12` |
+| DELETE `/products/:id` | Delete a product | `DELETE FROM products WHERE id = $1 RETURNING image_path, images` (then delete image files from disk) |
+| POST `/products/generate-sku` `{name, brand_id, category_id}` | Make a new SKU | See SKU steps below |
 
-Form fields: `name, brand_id, category_id, price, stock, description, sku, status, image`
+**Form fields:** `name`, `brand_id`, `category_id`, `price`, `stock`, `description`, `specifications`, `delivery_info`, `return_policy`, `sku`, `status`, `images` (files), `existing_images` (on edit), `version` (on edit).
 
-## SKU generator — `helpers/skuHelper.ts`
+**Edit lock check:**
 
-Format: `CATEGORY(3)-BRAND(3)-NAME(3)-5 random digits` → `MOB-SAM-GAL-48213`
+```sql
+UPDATE products SET ..., version = version + 1
+WHERE id = $11 AND version = $12
+RETURNING id;
+-- If no row comes back, another person already changed this product (returns 409 error).
+```
 
-1. `SELECT b.name AS brand, c.name AS category FROM brands b, categories c WHERE b.id = $1 AND c.id = $2`
-2. Random number சேர்த்து SKU உருவாக்கு
-3. `SELECT 1 FROM products WHERE sku = $1` — ஏற்கனவே இருந்தால் மறுபடி உருவாக்கு
+---
 
-## Store (public) — `backend/src/api/public`
+## 6. Random SKU Generator — `helpers/skuHelper.ts`
 
-| API | வேலை | Query |
-|-----|------|-------|
-| GET `/public/products` | store grid | JOIN query + `WHERE p.status = 'ACTIVE' ORDER BY p.id DESC` |
-| GET `/public/products/:id` | detail page | JOIN query + `WHERE p.status = 'ACTIVE' AND p.id = $1` |
+Format: `CATEGORY(3)-BRAND(3)-NAME(3)-5 random numbers` → Example: `MOB-SAM-GAL-48213`
 
-## Orders — `api/orders`
+1. Get names: `SELECT b.name AS brand, c.name AS category FROM brands b, categories c WHERE b.id = $1 AND c.id = $2`
+2. Join first 3 letters of category, brand, and product name + 5 random digits.
+3. Check if already used: `SELECT 1 FROM products WHERE sku = $1`. If used, pick a new random number and check again.
 
-| API | யார் | Query |
-|-----|------|-------|
-| POST `/orders/checkout` `{full_name, mobile, address, pincode, payment_method, upi_id, card_number, items:[{product_id, qty}]}` | customer | transaction (கீழே) |
-| GET `/orders/mine` | customer | `SELECT * FROM orders WHERE user_id = $1 ORDER BY id DESC` |
-| GET `/orders` | orders:view | `SELECT * FROM orders ORDER BY id DESC` |
-| PUT `/orders/:id/status` `{status}` | orders:edit | `SELECT ... FOR UPDATE`, `UPDATE orders SET status, payment_status`; cancel என்றால் stock திரும்ப |
+---
 
-Checkout transaction:
+## 7. Public Store — `api/public`
+
+| API | What it does | SQL Query |
+|-----|--------------|-----------|
+| GET `/public/products` | Storefront grid | Active products JOIN query + `WHERE p.status = 'ACTIVE' ORDER BY p.id DESC` |
+| GET `/public/products/:id` | Product detail page | Active products JOIN query + `WHERE p.status = 'ACTIVE' AND p.id = $1` |
+
+---
+
+## 8. Orders & Timeline — `api/orders`
+
+| API | Who can use | SQL Query / Steps |
+|-----|-------------|-------------------|
+| POST `/orders/checkout` `{full_name, mobile, address, pincode, payment_method, upi_id, card_number, items:[{product_id, qty}]}` | Customer | Runs inside a safe transaction (see below) and saves address to `users` |
+| GET `/orders/mine` | Customer | Get my orders with `mobile, address, pincode` from `users` |
+| GET `/orders` | Staff (`orders:view`) | `SELECT o.*, u.mobile, u.address, u.pincode FROM orders o JOIN users u ON u.id = o.user_id ORDER BY o.id DESC` |
+| PUT `/orders/:id/status` `{status}` | Staff (`orders:edit`) | Lock order row, update `status`, `payment_status`, and `history`; if cancelled, add stock back |
+
+**Checkout transaction steps:**
 
 ```sql
 BEGIN;
-SELECT id, name, price, stock FROM products WHERE id = ANY($1) AND status = 'ACTIVE' ORDER BY id FOR UPDATE; -- lock
+SELECT id, name, price, stock FROM products WHERE id = ANY($1) AND status = 'ACTIVE' ORDER BY id FOR UPDATE; -- lock rows
+UPDATE users SET mobile = $1, address = $2, pincode = $3 WHERE id = $4; -- save address to profile
 INSERT INTO orders (...) VALUES (...) RETURNING id;
 UPDATE products SET stock = stock - $1, version = version + 1 WHERE id = $2 RETURNING stock;
 INSERT INTO notifications (message, link, permission) VALUES ($1, $2, $3);
-COMMIT; -- ஏதாவது தவறு என்றால் ROLLBACK
+COMMIT; -- If anything goes wrong, ROLLBACK undoes everything
 ```
 
-## Edit lock
-
-```sql
-UPDATE products SET ..., version = version + 1 WHERE id = $11 AND version = $12 RETURNING id;
--- row வரவில்லை என்றால்: வேறு யாரோ மாற்றிவிட்டார்கள் (409)
-```
-
-## Notifications — `api/notifications`
-
-| API | Query |
-|-----|-------|
-| GET `/notifications` | `SELECT ... FROM notifications WHERE permission = ANY($1) ORDER BY id DESC LIMIT 20` |
-| PUT `/notifications/read-all` | `UPDATE notifications SET is_read = TRUE WHERE permission = ANY($1)` |
-
-Screen ஒவ்வொரு 10 வினாடிக்கும் ஒரு முறை புது notification-ஐ எடுக்கும்.
-
-## Profile — `api/auth`
-
-| API | Query |
-|-----|-------|
-| GET `/auth/me` | `users JOIN roles` (password_hash அனுப்பப்படாது) |
-| PUT `/auth/profile` `{mobile, address, pincode}` | `UPDATE users SET mobile = $1, address = $2, pincode = $3 WHERE id = $4` |
-
-`06_orders.sql` `users` table-இல் `mobile, address, pincode` column-களை சேர்க்கும்.
-
-## Order timeline
-
-PUT `/orders/:id/status` status-ஐ மாற்றும்போது:
+**Order timeline update (when status changes):**
 
 ```sql
 UPDATE orders
@@ -158,30 +171,22 @@ SET status = $1, payment_status = $2,
 WHERE id = $3;
 ```
 
-## Reviews (`products.reviews` JSON column)
+---
 
-| API | யார் | Query |
-|-----|------|-------|
-| GET `/public/products/:id/reviews` | எல்லோரும் | `SELECT reviews FROM products WHERE id = $1` |
-| POST `/reviews` `{product_id, rating, comment}` | customer | `UPDATE products SET reviews = புது review || பழைய reviews (இவருடையது தவிர) WHERE id = $1` |
+## 9. Notifications — `api/notifications`
 
-ஒரு பக்கத்தைத் திறந்ததும் அதன் alerts: PUT `/notifications/read-all` `{link: "/admin/orders"}` → `... WHERE permission = ANY($1) AND link = $2`
+| API | What it does | SQL Query |
+|-----|--------------|-----------|
+| GET `/notifications` | Get latest 20 alerts for my role | `SELECT ... FROM notifications WHERE permission = ANY($1) ORDER BY id DESC LIMIT 20` |
+| PUT `/notifications/read-all` | Mark alerts as read | `UPDATE notifications SET is_read = TRUE WHERE permission = ANY($1)` (or filter by `link` too) |
 
-## Tokens — `api/auth`
+The admin header checks for new alerts every 10 seconds. When you open a page like `/admin/orders`, it marks alerts for that page as read.
 
-| API | வேலை |
-|-----|------|
-| POST `/auth/login`, `/auth/register` | `{token, refresh_token}` தரும் |
-| POST `/auth/refresh` `{refresh_token}` | `SELECT 1 FROM users WHERE id = $1 AND is_active = TRUE`, புது இரண்டு token |
+---
 
-Logout: browser-இல் token-களை நீக்குவது மட்டும்.
+## 10. Reviews — `api/reviews` (`products.reviews` JSON column)
 
-Checkout delivery details-ஐ profile-லும் சேமிக்கும்: `UPDATE users SET mobile = $1, address = $2, pincode = $3 WHERE id = $4`
-
-Orders list (address `users`-இலிருந்து):
-
-```sql
-SELECT o.*, u.mobile, u.address, u.pincode
-FROM orders o JOIN users u ON u.id = o.user_id
-ORDER BY o.id DESC;
-```
+| API | Who can use | SQL Query |
+|-----|-------------|-----------|
+| GET `/public/products/:id/reviews` | Everyone | `SELECT reviews FROM products WHERE id = $1` |
+| POST `/reviews` `{product_id, rating, comment}` | Customer | `UPDATE products SET reviews = new_review || old_reviews (without old review from same user) WHERE id = $1` |

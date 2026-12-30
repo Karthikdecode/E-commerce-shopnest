@@ -1,67 +1,61 @@
 # ShopNest — Database Tables
 
-Database: `shopnest` · Schema: `shopnest` · **மொத்தம் 10 tables**
+Database: `shopnest` · Schema: `shopnest` · **Total: 10 tables**
 
-| # | Table | எதற்கு | Columns |
-|---|-------|--------|---------|
-| 1 | `masterdata` | Dynamic values (status, stock label, user type) | id, domain, key, display_text, value, color, display_order, is_active, is_system |
-| 2 | `roles` | Role (Super Admin, Store Manager, Customer) | id, code, name |
-| 3 | `permissions` | ஒவ்வொரு action (`products:create`) | id, code, module, action |
-| 4 | `role_permissions` | எந்த role-க்கு எந்த permission | role_id, permission_id |
-| 5 | `users` | Admin + Customer login | id, name, email, password_hash, user_type, role_id, is_active, created_at |
-| 6 | `brands` | Brand dropdown | id, name, created_at |
-| 7 | `categories` | Category + sub-category | id, name, parent_id, created_at |
-| 8 | `products` | Product விவரம் | id, name, sku, brand_id, category_id, price, stock, description, image_path, status, created_at, updated_at |
+| # | Table | What it stores | Columns |
+|---|-------|----------------|---------|
+| 1 | `masterdata` | Dropdown options and labels (status, stock label, user type, payment method, order status) | id, domain, key, display_text, value, color, display_order, is_active, is_system |
+| 2 | `roles` | User roles (Super Admin, Store Manager, Customer) | id, code, name |
+| 3 | `permissions` | Each action a user can do (`products:create`) | id, code, module, action |
+| 4 | `role_permissions` | List of permission codes for each role in JSON | role_id, role_name, permissions |
+| 5 | `users` | Admin and customer accounts + saved address | id, name, email, password_hash, user_type, role_id, is_active, mobile, address, pincode, created_at |
+| 6 | `brands` | Brand names for the dropdown | id, name, created_at |
+| 7 | `categories` | Main categories and sub-categories | id, name, parent_id, created_at |
+| 8 | `products` | All product details, images, tabs, reviews, and edit lock | id, name, sku, brand_id, category_id, price, stock, description, image_path, images, status, version, specifications, delivery_info, return_policy, reviews, created_at, updated_at |
+| 9 | `orders` | Customer orders, items, and status timeline | id, user_id, full_name, items, total, payment_method, payment_status, status, history, created_at |
+| 10 | `notifications` | Alerts shown to admin users | id, message, link, permission, is_read, created_at |
 
-## Relationship
+*Note: Shopping cart items are saved in the browser (`localStorage`), so there is no cart table.*
 
-```
-roles ──< role_permissions >── permissions
-roles ──< users
+---
+
+## How the Tables Connect
+
+```text
+roles ──< role_permissions
+roles ──< users ──< orders
 brands ──< products >── categories
 categories ──< categories (parent_id: Electronics → Mobiles)
 ```
 
-`users.user_type` மற்றும் `products.status` — `masterdata`-இல் உள்ள `key` value-ஐ வைத்திருக்கும்.
+- `users.user_type`, `products.status`, `orders.payment_method`, and `orders.status` use `key` values from the `masterdata` table.
 
-## Create செய்யும் முறை (pgAdmin)
+---
 
-1. `postgres` database-இல் run: `CREATE DATABASE shopnest;`
-2. `shopnest` database-இல் Query Tool திறந்து [database/01_tables.sql](database/01_tables.sql) run
-3. பிறகு [database/02_seed.sql](database/02_seed.sql) run (roles, permissions, masterdata, 2 admin logins)
-4. Electronics sample products வேண்டுமென்றால் [database/03_electronics_data.sql](database/03_electronics_data.sql) run
+## How to Create the Database (pgAdmin / DBeaver / psql)
 
-## Sample logins (password: `Admin@123`)
+1. Connect to the `postgres` database and run:
+   ```sql
+   CREATE DATABASE shopnest;
+   ```
+2. Open the `shopnest` database and run these SQL files in order:
+   1. [database/01_tables.sql](database/01_tables.sql) — creates the `shopnest` schema and main tables
+   2. [database/02_seed.sql](database/02_seed.sql) — adds default roles, permissions, masterdata, and 2 admin logins
+   3. [database/03_electronics_data.sql](database/03_electronics_data.sql) — *(optional)* adds sample brands, categories, and 8 electronics products
+   4. [database/06_orders.sql](database/06_orders.sql) — adds `orders`, `notifications`, product `version`, and user address columns
+   5. [database/07_order_history.sql](database/07_order_history.sql) — adds `history` timeline column to `orders`
+   6. [database/08_product_tabs.sql](database/08_product_tabs.sql) — adds `specifications`, `delivery_info`, `return_policy`, and `reviews` to `products`
+   7. [database/10_order_address_from_users.sql](database/10_order_address_from_users.sql) — keeps customer `mobile`, `address`, `pincode` only in `users`
 
-| Email | Role | பார்க்க முடிவது |
-|-------|------|----------------|
-| admin@shopnest.in | Super Admin | எல்லாம் |
-| manager@shopnest.in | Store Manager | Products, Brands, Categories மட்டும் |
+*(Files `04_alter_role_permissions_json.sql` and `05_add_product_images_json.sql` are only for upgrading old databases. For a brand new database, you can skip `04` and `05` because `01_tables.sql` already has those updates.)*
 
-Customer account: store-இல் Register பண்ணவும்.
+---
 
-## Orders — [database/06_orders.sql](database/06_orders.sql)
+## Sample Logins (Password: `Admin@123`)
 
-| # | Table | எதற்கு | Columns |
-|---|-------|--------|---------|
-| 9 | `orders` | Customer order | id, user_id, full_name, items (JSON), total, payment_method, payment_status, status, created_at |
-| 10 | `notifications` | Admin alerts | id, message, link, permission, is_read, created_at |
+| Email | Role | What they can see |
+|-------|------|-------------------|
+| `admin@shopnest.in` | Super Admin | Everything |
+| `manager@shopnest.in` | Store Manager | Products, Brands, Categories, Orders only |
 
-`products` table-இல் ஒரு புது column: `version` (edit lock).
-Cart-க்கு table இல்லை; browser-இல் (`localStorage`) இருக்கும்.
-
-**எதை run பண்ண வேண்டும்?**
-- ஏற்கனவே database இருந்தால்: `06_orders.sql` **மட்டும்**, ஒரு முறை.
-- புது database என்றால்: `01`, `02`, `03`, `06`. (`04`, `05` பழைய database-ஐ upgrade செய்ய மட்டுமே.)
-
-## Order timeline — [database/07_order_history.sql](database/07_order_history.sql)
-
-`orders.history` (JSON): ஒவ்வொரு status-உம் நடந்த நேரம். `06`-க்குப் பிறகு ஒரு முறை run பண்ணவும்.
-
-## Product tabs — [database/08_product_tabs.sql](database/08_product_tabs.sql)
-
-புது table இல்லை. `products`-இல் 4 column: `specifications`, `delivery_info`, `return_policy`, `reviews` (JSON).
-
-## Order address — [database/10_order_address_from_users.sql](database/10_order_address_from_users.sql)
-
-Mobile, address, pincode `users` table-இல் மட்டும். `orders`-இல் அந்த 3 column நீக்கப்படும். `08`-க்குப் பிறகு ஒரு முறை run பண்ணவும்.
+For a customer account, click **Register** on the store page (`/register`).
